@@ -1,14 +1,21 @@
 {
   "name": "computer_management_ai",
-  "private": true,
+  "version": "1.0.0",
+  "main": "backend/server.js",
   "scripts": {
-    "start": "concurrently \"npm run dev --prefix backend\" \"npm start --prefix frontend\""
+    "start": "node backend/server.js",
+    "render-build": "cd frontend && npm install && CI=false npm run build && cd .. && npm install --prefix backend"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.1",
+    "body-parser": "^1.20.2"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.1.16",
-    "autoprefixer": "^10.4.21",
-    "concurrently": "^8.2.2",
-    "postcss": "^8.5.6",
-    "tailwindcss": "^3.4.18"
+    "nodemon": "^3.1.10"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
