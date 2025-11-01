@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon --experimental-fetch server.js"
+    "dev": "nodemon --experimental-fetch server.js",
+    "render-build": "cd ../frontend && npm install && CI=false npm run build && cd ../backend && npm install"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -15,6 +16,8 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.10"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
-
