@@ -46,8 +46,8 @@ app.post("/chat", async (req, res) => {
 // ✅ React build সার্ভ করা (Render-compatible)
 app.use(express.static(join(__dirname, "../frontend/build")));
 
-// ⚙️ React routing হ্যান্ডল করা (Express 5 compatible)
-app.get("/*", (req, res) => {
+// ⚙️ React routing হ্যান্ডল করা (Express 5 safe)
+app.use((req, res) => {
   res.sendFile(join(__dirname, "../frontend/build", "index.html"));
 });
 
