@@ -3,13 +3,13 @@ import cors from "cors";
 import bodyParser from "body-parser";
 import path, { join } from "path";
 import { fileURLToPath } from "url";
-import fetch from "node-fetch"; // Node 18 বা নিচে প্রয়োজন হতে পারে
+import fetch from "node-fetch"; // Node 18 বা নিচে লাগবে
 
 const app = express();
 app.use(cors());
 app.use(bodyParser.json());
 
-// 📁 __dirname সেট করা (ESM compatible)
+// 📁 __dirname সেট করা (ES Module compatible)
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -46,8 +46,8 @@ app.post("/chat", async (req, res) => {
 // ✅ React build সার্ভ করা (Render-compatible)
 app.use(express.static(join(__dirname, "../frontend/build")));
 
-// ⚙️ React routing হ্যান্ডল করা (SPA এর জন্য)
-app.get("*", (req, res) => {
+// ⚙️ React routing হ্যান্ডল করা (Express 5 compatible)
+app.get("/*", (req, res) => {
   res.sendFile(join(__dirname, "../frontend/build", "index.html"));
 });
 
