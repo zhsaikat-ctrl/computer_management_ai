@@ -1,58 +1,101 @@
+// Computer Management AI — Gemini সংস্করণ (Ollama ছাড়াই, ফ্রি API)
+// যাচাই করা তথ্য (২ ডিসে ২০২৬): Gemini-র OpenAI-সামঞ্জস্যপূর্ণ ঠিকানা
+// https://generativelanguage.googleapis.com/v1beta/openai
+// চ্যাট: POST /chat/completions, Authorization: Bearer <GEMINI_API_KEY>
+//
+// কী কোথায় থাকে:
+// - Muse-র VM-এ: কী ফাইলে/কোডে থাকে না — নিরাপদ সংযোগ (custom.gemini)
+//   থেকে হেল্পার স্ক্রিপ্টের মাধ্যমে যায় (GEMINI_HELPER)।
+// - Render-এ (স্থায়ী লাইভ): কী GEMINI_API_KEY environment variable-এ
+//   বসে, সার্ভার সরাসরি fetch করে। দুটো পথই নিচে আছে।
 import express from "express";
-import cors from "cors";
-import bodyParser from "body-parser";
-import path, { join } from "path";
+import path from "path";
 import { fileURLToPath } from "url";
-import fetch from "node-fetch"; // Node 18 বা নিচে লাগবে
+import { spawn } from "child_process";
 
-const app = express();
-app.use(cors());
-app.use(bodyParser.json());
-
-// 📁 __dirname সেট করা (ES Module compatible)
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// ✅ Ollama চ্যাট API
-app.post("/chat", async (req, res) => {
-  try {
-    const { messages } = req.body;
-    const userMessage = messages[messages.length - 1]?.content || "";
+const app = express();
+app.use(express.json());
 
-    console.log("📩 User:", userMessage);
+const API_BASE_URL =
+  process.env.API_BASE_URL ||
+  "https://generativelanguage.googleapis.com/v1beta/openai";
+const CHAT_MODEL = process.env.CHAT_MODEL || "gemini-3.5-flash-lite";
+const GEMINI_HELPER =
+  process.env.GEMINI_HELPER ||
+  "/home/hatch/workspace/custom-connectors/custom.gemini/bin/chat.py";
 
-    // 🔹 Ollama লোকাল মডেল কল করা
-    const response = await fetch("http://localhost:11434/api/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "gemma3:270m",
-        prompt: userMessage,
-        stream: false,
-      }),
+// হেল্পার দিয়ে জিজ্ঞেস (Muse-র VM — কী নিরাপদ সংযোগ থেকে আসে)
+function askViaHelper(messages) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("python3", [GEMINI_HELPER], {
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code !== 0) return reject(new Error(err || `helper exited ${code}`));
+      try {
+        const data = JSON.parse(out);
+        if (data.error) return reject(new Error(data.error));
+        resolve(data.reply);
+      } catch {
+        reject(new Error("helper output parse failed: " + out.slice(0, 200)));
+      }
+    });
+    child.stdin.write(JSON.stringify({ model: CHAT_MODEL, messages }));
+    child.stdin.end();
+  });
+}
 
-    const data = await response.json();
-    const reply = data.response || "⚠️ কোনো উত্তর পাওয়া যায়নি।";
+// সরাসরি fetch (Render — GEMINI_API_KEY env var থেকে)
+async function askViaFetch(messages) {
+  const r = await fetch(`${API_BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.GEMINI_API_KEY}`,
+    },
+    body: JSON.stringify({ model: CHAT_MODEL, messages }),
+  });
+  if (!r.ok)
+    throw new Error(`Gemini API ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const data = await r.json();
+  return data.choices?.[0]?.message?.content || "";
+}
 
-    console.log("🤖 Reply:", reply);
+async function askGemini(messages) {
+  if (process.env.GEMINI_API_KEY) return askViaFetch(messages);
+  return askViaHelper(messages);
+}
+
+app.post("/chat", async (req, res) => {
+  const userMessage = (req.body && req.body.message) || "";
+  if (!userMessage) return res.status(400).json({ error: "message খালি" });
+  try {
+    const reply = await askGemini([{ role: "user", content: userMessage }]);
     res.json({ reply });
-  } catch (err) {
-    console.error("❌ Server Error:", err);
-    res.status(500).json({ reply: "সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে।" });
+  } catch (error) {
+    console.error("Gemini error:", error.message);
+    res
+      .status(500)
+      .json({ error: "দুঃখিত, এখন উত্তর দিতে পারছি না। একটু পরে আবার চেষ্টা করুন।" });
   }
 });
 
-// ✅ React build সার্ভ করা (Render-compatible)
-app.use(express.static(join(__dirname, "../frontend/build")));
-
-// ⚙️ React routing হ্যান্ডল করা (Express 5 safe)
-app.use((req, res) => {
-  res.sendFile(join(__dirname, "../frontend/build", "index.html"));
+app.use(express.static(path.join(__dirname, "..", "frontend", "build")));
+app.get("/*splat", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "frontend", "build", "index.html"));
 });
 
-// 🚀 সার্ভার চালু
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`🚀 Ollama backend চলছে → http://localhost:${PORT}`);
-});
+app.listen(PORT, () =>
+  console.log(
+    `✅ Gemini চ্যাটবট চলছে: http://localhost:${PORT} (মডেল: ${CHAT_MODEL})`
+  )
+);

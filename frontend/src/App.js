@@ -65,7 +65,7 @@ function App() {
     window.speechSynthesis.speak(msg);
   };
 
-  // ✅ এখানে সঠিক ngrok লিংক ব্যবহার করুন
+  // ✅ নিজের সার্ভারেই /chat — যেখানেই চালান, সেখানেই কাজ করবে
   const sendMessage = async (text = input) => {
     if (!text.trim()) return;
 
@@ -86,7 +86,7 @@ function App() {
 
     setLoading(true);
     try {
-      const response = await fetch("https://homotypic-frolicly-roxana.ngrok-free.dev/chat", {
+      const response = await fetch("/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: [...messages, newMessage] }),
